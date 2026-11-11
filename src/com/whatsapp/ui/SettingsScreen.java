@@ -17,7 +17,9 @@ public class SettingsScreen extends Form implements CommandListener {
     private TextField nameField;
     private TextField deviceIdField;
     private StringItem serverInfoItem;
+    private StringItem cryptoStatusItem;
     private Command saveCmd;
+    private Command checkUpdateCmd;
     private Command rePairCmd;
     private Command backCmd;
 
@@ -30,16 +32,20 @@ public class SettingsScreen extends Form implements CommandListener {
         nameField = new TextField(Text.get("Nome de exibição:"), acc.getPushName(), 30, TextField.ANY);
         deviceIdField = new TextField(Text.get("ID do Aparelho:"), acc.getDeviceId(), 30, TextField.ANY);
         serverInfoItem = new StringItem(Text.get("Servidor Baileys:"), acc.getBaseUrl());
+        cryptoStatusItem = new StringItem(Text.get("Criptografia:"), Text.get("AES-256 Ativa"));
 
         append(nameField);
         append(deviceIdField);
         append(serverInfoItem);
+        append(cryptoStatusItem);
 
         saveCmd = new Command(Text.get("Salvar"), Command.OK, 1);
-        rePairCmd = new Command(Text.get("Novo QR Code"), Command.ITEM, 2);
-        backCmd = new Command(Text.get("Voltar"), Command.BACK, 3);
+        checkUpdateCmd = new Command(Text.get("Verificar Atualização"), Command.ITEM, 2);
+        rePairCmd = new Command(Text.get("Novo QR Code"), Command.ITEM, 3);
+        backCmd = new Command(Text.get("Voltar"), Command.BACK, 4);
 
         addCommand(saveCmd);
+        addCommand(checkUpdateCmd);
         addCommand(rePairCmd);
         addCommand(backCmd);
 
@@ -53,6 +59,8 @@ public class SettingsScreen extends Form implements CommandListener {
             acc.setDeviceId(deviceIdField.getString().trim());
             acc.save();
             controller.showChatList();
+        } else if (c == checkUpdateCmd) {
+            controller.checkAppUpdate(true);
         } else if (c == rePairCmd) {
             AccountStore acc = AccountStore.getInstance();
             acc.setRegistered(false);

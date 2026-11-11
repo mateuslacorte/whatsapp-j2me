@@ -12,9 +12,11 @@ public interface ScreenController {
     void showQRCodeScreen();
     void showRegistration();
     void showChatList();
+    void showContacts();
     void showConversation(Contact contact);
     void showCallScreen(Jid peerJid, boolean isOutgoing);
     void showSettings();
     void setDisplayable(Displayable d);
     void exitApp();
+    void checkAppUpdate(boolean userTriggered);
 }

@@ -134,16 +134,21 @@ public class BaileysBridgeClient implements Runnable {
                                 int unread = ch.getInt("unread", 0);
 
                                 if (jid != null && jid.length() > 0) {
-                                    Contact c = new Contact(Jid.of(jid), (name != null && name.length() > 0) ? name : jid, "");
-                                    if (lastMsg != null && lastMsg.length() > 0) {
-                                        c.setStatusText(lastMsg);
+                                    boolean hasLastMsg = lastMsg != null && lastMsg.trim().length() > 0;
+                                    if (hasLastMsg || unread > 0 || ChatStore.getInstance().hasMessages(Jid.of(jid))) {
+                                        Contact c = new Contact(Jid.of(jid), (name != null && name.length() > 0) ? name : jid, "");
+                                        if (hasLastMsg) {
+                                            c.setStatusText(lastMsg);
+                                        }
+                                        if (ChatStore.getInstance().isConversationActive(Jid.of(jid))) {
+                                            c.setUnreadCount(0);
+                                        } else {
+                                            c.setUnreadCount(unread);
+                                        }
+                                        newContacts.addElement(c);
+                                    } else if (name != null && name.length() > 0) {
+                                        ChatStore.getInstance().addDirectoryContact(new Contact(Jid.of(jid), name, ""));
                                     }
-                                    if (ChatStore.getInstance().isConversationActive(Jid.of(jid))) {
-                                        c.setUnreadCount(0);
-                                    } else {
-                                        c.setUnreadCount(unread);
-                                    }
-                                    newContacts.addElement(c);
                                 }
                             }
                         }
@@ -161,6 +166,53 @@ public class BaileysBridgeClient implements Runnable {
             if (conn != null) { try { conn.close(); } catch (Exception ignored) {} }
         }
         return false;
+    }
+
+    /**
+     * Fetches WhatsApp contacts from the Bridge server (with optional search query).
+     */
+    public Vector fetchContacts(String query) {
+        AccountStore acc = AccountStore.getInstance();
+        String url = acc.getBaseUrl() + "/api/device/" + acc.getDeviceId() + "/contacts?limit=150";
+        if (query != null && query.trim().length() > 0) {
+            url += "&q=" + escapeUrl(query.trim());
+        }
+        HttpConnection conn = null;
+        InputStream is = null;
+        try {
+            conn = NetworkUtil.openAndConnect(url, HttpConnection.GET, BROWSER_UA);
+            if (conn.getResponseCode() == HttpConnection.HTTP_OK) {
+                is = conn.openInputStream();
+                String body = readStreamToString(is);
+                Object parsed = SimpleJson.parse(body);
+                if (parsed instanceof SimpleJson.JsonObject) {
+                    SimpleJson.JsonObject root = (SimpleJson.JsonObject) parsed;
+                    SimpleJson.JsonArray arr = root.getArray("contacts");
+                    if (arr != null) {
+                        int sz = arr.size();
+                        Vector list = new Vector();
+                        for (int i = 0; i < sz; i++) {
+                            SimpleJson.JsonObject item = arr.getObject(i);
+                            if (item != null) {
+                                String jid = item.getString("jid");
+                                String name = item.getString("name");
+                                if (jid != null && jid.length() > 0) {
+                                    Contact c = new Contact(Jid.of(jid), (name != null && name.length() > 0) ? name : jid, "");
+                                    list.addElement(c);
+                                }
+                            }
+                        }
+                        ChatStore.getInstance().setDirectoryContacts(list);
+                        return list;
+                    }
+                }
+            }
+        } catch (Exception e) {
+        } finally {
+            if (is != null) { try { is.close(); } catch (Exception ignored) {} }
+            if (conn != null) { try { conn.close(); } catch (Exception ignored) {} }
+        }
+        return null;
     }
 
     /**
@@ -259,9 +311,8 @@ public class BaileysBridgeClient implements Runnable {
         HttpConnection conn = null;
         OutputStream os = null;
         try {
-            conn = NetworkUtil.openHttp(url);
+            conn = NetworkUtil.openHttp(url, HttpConnection.POST);
             conn.setRequestProperty("User-Agent", BROWSER_UA);
-            conn.setRequestMethod(HttpConnection.POST);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
 
             StringBuffer sb = new StringBuffer();
@@ -323,9 +374,8 @@ public class BaileysBridgeClient implements Runnable {
         HttpConnection conn = null;
         OutputStream os = null;
         try {
-            conn = NetworkUtil.openHttp(url);
+            conn = NetworkUtil.openHttp(url, HttpConnection.POST);
             conn.setRequestProperty("User-Agent", BROWSER_UA);
-            conn.setRequestMethod(HttpConnection.POST);
             conn.setRequestProperty("Content-Type", "application/json");
 
             String b64 = Base64.encode(audioBytes);
@@ -353,9 +403,8 @@ public class BaileysBridgeClient implements Runnable {
                 HttpConnection conn = null;
                 OutputStream os = null;
                 try {
-                    conn = NetworkUtil.openHttp(url);
+                    conn = NetworkUtil.openHttp(url, HttpConnection.POST);
                     conn.setRequestProperty("User-Agent", BROWSER_UA);
-                    conn.setRequestMethod(HttpConnection.POST);
                     conn.setRequestProperty("Content-Type", "application/json");
                     String payload = "{\"jid\":\"" + jid + "\"}";
                     byte[] bytes = payload.getBytes("UTF-8");
@@ -462,16 +511,21 @@ public class BaileysBridgeClient implements Runnable {
                     int unread = ch.getInt("unread", 0);
                     String lastMsg = ch.getString("lastMessage");
                     if (jid != null && jid.length() > 0) {
-                        Contact c = new Contact(Jid.of(jid), name != null ? name : jid, "");
-                        if (ChatStore.getInstance().isConversationActive(Jid.of(jid))) {
-                            c.setUnreadCount(0);
-                        } else {
-                            c.setUnreadCount(unread);
+                        boolean hasLastMsg = lastMsg != null && lastMsg.trim().length() > 0;
+                        if (hasLastMsg || unread > 0 || ChatStore.getInstance().hasMessages(Jid.of(jid))) {
+                            Contact c = new Contact(Jid.of(jid), name != null ? name : jid, "");
+                            if (ChatStore.getInstance().isConversationActive(Jid.of(jid))) {
+                                c.setUnreadCount(0);
+                            } else {
+                                c.setUnreadCount(unread);
+                            }
+                            if (hasLastMsg) {
+                                c.setStatusText(lastMsg);
+                            }
+                            ChatStore.getInstance().addContact(c);
+                        } else if (name != null && name.length() > 0) {
+                            ChatStore.getInstance().addDirectoryContact(new Contact(Jid.of(jid), name, ""));
                         }
-                        if (lastMsg != null && lastMsg.length() > 0) {
-                            c.setStatusText(lastMsg);
-                        }
-                        ChatStore.getInstance().addContact(c);
                     }
                 }
             }
@@ -493,14 +547,22 @@ public class BaileysBridgeClient implements Runnable {
                     int unread = ch.getInt("unread", 0);
                     String lastMsg = ch.getString("lastMessage");
                     if (jid != null && jid.length() > 0) {
-                        Contact c = new Contact(Jid.of(jid), name != null ? name : jid, "");
-                        if (lastMsg != null && lastMsg.length() > 0) c.setStatusText(lastMsg);
-                        if (ChatStore.getInstance().isConversationActive(Jid.of(jid))) {
-                            c.setUnreadCount(0);
+                        boolean hasLastMsg = lastMsg != null && lastMsg.trim().length() > 0;
+                        if (hasLastMsg || unread > 0) {
+                            Contact c = new Contact(Jid.of(jid), name != null ? name : jid, "");
+                            if (hasLastMsg) c.setStatusText(lastMsg);
+                            if (ChatStore.getInstance().isConversationActive(Jid.of(jid))) {
+                                c.setUnreadCount(0);
+                            } else {
+                                c.setUnreadCount(unread);
+                            }
+                            ChatStore.getInstance().addContact(c);
                         } else {
-                            c.setUnreadCount(unread);
+                            if (name != null && name.length() > 0) {
+                                ChatStore.getInstance().updateExistingChatName(Jid.of(jid), name);
+                                ChatStore.getInstance().addDirectoryContact(new Contact(Jid.of(jid), name, ""));
+                            }
                         }
-                        ChatStore.getInstance().addContact(c);
                     }
                 }
             }
@@ -622,13 +684,24 @@ public class BaileysBridgeClient implements Runnable {
 
     private String escapeUrl(String s) {
         if (s == null) return "";
+        byte[] bytes;
+        try {
+            bytes = s.getBytes("UTF-8");
+        } catch (Exception e) {
+            bytes = s.getBytes();
+        }
         StringBuffer sb = new StringBuffer();
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '@') sb.append("%40");
-            else if (c == ':') sb.append("%3A");
-            else if (c == ' ') sb.append("%20");
-            else sb.append(c);
+        String hex = "0123456789ABCDEF";
+        for (int i = 0; i < bytes.length; i++) {
+            int b = bytes[i] & 0xFF;
+            if ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+                || b == '-' || b == '_' || b == '.' || b == '~') {
+                sb.append((char) b);
+            } else {
+                sb.append('%');
+                sb.append(hex.charAt((b >> 4) & 0x0F));
+                sb.append(hex.charAt(b & 0x0F));
+            }
         }
         return sb.toString();
     }

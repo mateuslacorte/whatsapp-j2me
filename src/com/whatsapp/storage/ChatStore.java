@@ -17,7 +17,8 @@ public class ChatStore {
 
     private static ChatStore instance;
     private Hashtable conversations = new Hashtable(); // Jid user -> Vector of ChatMessage
-    private Vector contacts = new Vector(); // Vector of Contact
+    private Vector contacts = new Vector(); // Vector of Contact (active chats only)
+    private Vector directoryContacts = new Vector(); // Vector of Contact (WhatsApp contacts directory)
     private Jid activeConversationJid;
 
     private ChatStore() {}
@@ -55,9 +56,128 @@ public class ChatStore {
         }
     }
 
+    public synchronized boolean hasMessages(Jid jid) {
+        if (jid == null) return false;
+        String key = normalizeUser(jid.getUser());
+        Vector list = (Vector) conversations.get(key);
+        return list != null && !list.isEmpty();
+    }
+
+    public synchronized Contact findChat(Jid jid) {
+        if (jid == null) return null;
+        String cleanUser = normalizeUser(jid.getUser());
+        for (int i = 0; i < contacts.size(); i++) {
+            Contact existing = (Contact) contacts.elementAt(i);
+            String existingUser = normalizeUser(existing.getJid().getUser());
+            if (existingUser.equals(cleanUser) || existing.getJid().equals(jid)) {
+                return existing;
+            }
+        }
+        return null;
+    }
+
+    public synchronized Contact findDirectoryContact(Jid jid) {
+        if (jid == null) return null;
+        String cleanUser = normalizeUser(jid.getUser());
+        for (int i = 0; i < directoryContacts.size(); i++) {
+            Contact existing = (Contact) directoryContacts.elementAt(i);
+            String existingUser = normalizeUser(existing.getJid().getUser());
+            if (existingUser.equals(cleanUser) || existing.getJid().equals(jid)) {
+                return existing;
+            }
+        }
+        return null;
+    }
+
+    public synchronized void updateExistingChatName(Jid jid, String name) {
+        if (jid == null || name == null || name.trim().length() == 0) return;
+        Contact existing = findChat(jid);
+        if (existing != null) {
+            String cleanUser = normalizeUser(jid.getUser());
+            String newName = name.trim();
+            if (!newName.equals(cleanUser)) {
+                boolean existingHasRealName = existing.getName() != null
+                    && existing.getName().trim().length() > 0
+                    && !StringUtil.isNumericOrPhone(existing.getName());
+                boolean newHasRealName = !StringUtil.isNumericOrPhone(newName);
+                if (newHasRealName || !existingHasRealName) {
+                    existing.setName(newName);
+                }
+            }
+        }
+    }
+
+    public synchronized void addDirectoryContact(Contact c) {
+        if (c == null || c.getJid() == null) return;
+        String rawJid = c.getJid().getRawString();
+        if (rawJid.indexOf("@g.us") >= 0 || rawJid.indexOf("@newsletter") >= 0 || rawJid.indexOf("@broadcast") >= 0) {
+            return;
+        }
+        String cleanUser = normalizeUser(c.getJid().getUser());
+        String newName = c.getName() != null ? c.getName().trim() : "";
+
+        // Also update active chat name if this JID is an existing chat
+        if (newName.length() > 0 && !StringUtil.isNumericOrPhone(newName)) {
+            updateExistingChatName(c.getJid(), newName);
+        }
+
+        for (int i = 0; i < directoryContacts.size(); i++) {
+            Contact existing = (Contact) directoryContacts.elementAt(i);
+            String existingUser = normalizeUser(existing.getJid().getUser());
+            if (existingUser.equals(cleanUser) || existing.getJid().equals(c.getJid())) {
+                if (newName.length() > 0 && !newName.equals(cleanUser)) {
+                    boolean existingHasRealName = existing.getName() != null
+                        && existing.getName().trim().length() > 0
+                        && !StringUtil.isNumericOrPhone(existing.getName());
+                    boolean newHasRealName = !StringUtil.isNumericOrPhone(newName);
+                    if (newHasRealName || !existingHasRealName) {
+                        existing.setName(newName);
+                    }
+                }
+                return;
+            }
+        }
+
+        if (newName.length() == 0) return;
+        Contact dirContact = new Contact(c.getJid(), newName, "");
+        insertDirectoryContactSorted(dirContact);
+    }
+
+    private void insertDirectoryContactSorted(Contact c) {
+        String nameLower = (c.getName() != null ? c.getName() : "").toLowerCase();
+        for (int i = 0; i < directoryContacts.size(); i++) {
+            Contact cur = (Contact) directoryContacts.elementAt(i);
+            String curLower = (cur.getName() != null ? cur.getName() : "").toLowerCase();
+            if (nameLower.compareTo(curLower) < 0) {
+                directoryContacts.insertElementAt(c, i);
+                return;
+            }
+        }
+        directoryContacts.addElement(c);
+    }
+
+    public synchronized void setDirectoryContacts(Vector list) {
+        if (list == null) return;
+        for (int i = 0; i < list.size(); i++) {
+            Contact c = (Contact) list.elementAt(i);
+            addDirectoryContact(c);
+        }
+    }
+
+    public synchronized Vector getDirectoryContacts() {
+        return directoryContacts;
+    }
+
     public synchronized void addContact(Contact c) {
         if (c == null || c.getJid() == null) return;
         String cleanUser = normalizeUser(c.getJid().getUser());
+        boolean hasStatus = c.getStatusText() != null && c.getStatusText().trim().length() > 0;
+        boolean isActiveChat = hasStatus || c.getUnreadCount() > 0 || hasMessages(c.getJid());
+
+        // Keep directory contacts updated with individual saved names
+        if (c.getName() != null && !StringUtil.isNumericOrPhone(c.getName())) {
+            addDirectoryContact(c);
+        }
 
         for (int i = 0; i < contacts.size(); i++) {
             Contact existing = (Contact) contacts.elementAt(i);
@@ -75,24 +195,63 @@ public class ChatStore {
                         existing.setName(newName);
                     }
                 }
-                if (c.getStatusText() != null && c.getStatusText().length() > 0) {
+                if (hasStatus) {
                     existing.setStatusText(c.getStatusText());
                 }
                 if (!isConversationActive(c.getJid())) {
-                    existing.setUnreadCount(c.getUnreadCount());
+                    if (c.getUnreadCount() > 0 || hasStatus) {
+                        existing.setUnreadCount(c.getUnreadCount());
+                    }
                 } else {
                     existing.setUnreadCount(0);
                 }
                 return;
             }
         }
+
+        // Never add contacts without messages/unread to the active chat list
+        if (!isActiveChat) {
+            return;
+        }
+
+        if (c.getName() == null || StringUtil.isNumericOrPhone(c.getName())) {
+            Contact dir = findDirectoryContact(c.getJid());
+            if (dir != null && dir.getName() != null && !StringUtil.isNumericOrPhone(dir.getName())) {
+                c.setName(dir.getName());
+            }
+        }
         contacts.addElement(c);
     }
 
     public synchronized void setContacts(Vector newContacts) {
-        if (newContacts != null) {
-            this.contacts = newContacts;
+        if (newContacts == null) return;
+        Vector activeChats = new Vector();
+        for (int i = 0; i < newContacts.size(); i++) {
+            Contact c = (Contact) newContacts.elementAt(i);
+            if (c == null || c.getJid() == null) continue;
+            boolean hasStatus = c.getStatusText() != null && c.getStatusText().trim().length() > 0;
+            boolean isActiveChat = hasStatus || c.getUnreadCount() > 0 || hasMessages(c.getJid());
+
+            if (c.getName() != null && !StringUtil.isNumericOrPhone(c.getName())) {
+                addDirectoryContact(c);
+            }
+
+            if (isActiveChat) {
+                if (c.getName() == null || StringUtil.isNumericOrPhone(c.getName())) {
+                    Contact prev = findChat(c.getJid());
+                    if (prev != null && prev.getName() != null && !StringUtil.isNumericOrPhone(prev.getName())) {
+                        c.setName(prev.getName());
+                    } else {
+                        Contact dir = findDirectoryContact(c.getJid());
+                        if (dir != null && dir.getName() != null && !StringUtil.isNumericOrPhone(dir.getName())) {
+                            c.setName(dir.getName());
+                        }
+                    }
+                }
+                activeChats.addElement(c);
+            }
         }
+        this.contacts = activeChats;
     }
 
     public synchronized void bumpContactToTop(Jid jid, String lastMsg) {
@@ -108,7 +267,9 @@ public class ChatStore {
             }
         }
         if (found == null) {
-            found = new Contact(jid, cleanUser, "");
+            Contact dir = findDirectoryContact(jid);
+            String bestName = (dir != null && dir.getName() != null && dir.getName().length() > 0) ? dir.getName() : cleanUser;
+            found = new Contact(jid, bestName, "");
         }
         if (lastMsg != null && lastMsg.length() > 0) {
             found.setStatusText(lastMsg);
@@ -122,18 +283,14 @@ public class ChatStore {
 
     public synchronized Contact getContact(Jid jid) {
         if (jid == null) return null;
-        String cleanUser = normalizeUser(jid.getUser());
+        Contact active = findChat(jid);
+        if (active != null) return active;
 
-        for (int i = 0; i < contacts.size(); i++) {
-            Contact c = (Contact) contacts.elementAt(i);
-            String existingUser = normalizeUser(c.getJid().getUser());
-            if (existingUser.equals(cleanUser) || c.getJid().equals(jid)) {
-                return c;
-            }
-        }
-        Contact newContact = new Contact(jid, cleanUser, "");
-        contacts.addElement(newContact);
-        return newContact;
+        Contact dir = findDirectoryContact(jid);
+        if (dir != null) return dir;
+
+        String cleanUser = normalizeUser(jid.getUser());
+        return new Contact(jid, cleanUser, "");
     }
 
     /**
@@ -173,9 +330,16 @@ public class ChatStore {
 
         if (newMsgs != null && !newMsgs.isEmpty()) {
             ChatMessage last = (ChatMessage) newMsgs.lastElement();
-            Contact c = getContact(jid);
-            if (c != null && last != null) {
-                c.setStatusText(last.getText());
+            if (last != null) {
+                Contact c = findChat(jid);
+                if (c != null) {
+                    c.setStatusText(last.getText());
+                } else {
+                    Contact dir = findDirectoryContact(jid);
+                    String bestName = (dir != null && dir.getName() != null && dir.getName().length() > 0) ? dir.getName() : normalizeUser(jid.getUser());
+                    Contact newChat = new Contact(jid, bestName, last.getText());
+                    contacts.addElement(newChat);
+                }
             }
         }
     }

@@ -76,7 +76,7 @@ public class ChatListScreen extends List implements CommandListener {
                 }
             }
         } else if (c == newChatCmd) {
-            showNewChatDialog();
+            controller.showContacts();
         } else if (c == settingsCmd) {
             controller.showSettings();
         } else if (c == exitCmd) {

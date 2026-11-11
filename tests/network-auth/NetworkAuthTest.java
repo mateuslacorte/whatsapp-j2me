@@ -25,6 +25,7 @@ public class NetworkAuthTest {
         for (int i = 0; i < paths.length; i++) {
             NetworkUtil.openAndConnect(base + "/api/device/test/" + paths[i], "GET", "test");
             check(EXPECTED.equals(last().headers.get("Authorization")), "Missing GET authorization: " + paths[i]);
+            check("test-device-key".equals(last().headers.get("X-Device-Key")), "Missing device key");
             NetworkUtil.openHttp(base + "/api/device/test/" + paths[i]).setRequestMethod("POST");
             check(EXPECTED.equals(last().headers.get("Authorization")), "Missing POST authorization");
         }
@@ -33,6 +34,7 @@ public class NetworkAuthTest {
         for (int i = 0; i < outside.length; i++) {
             NetworkUtil.openAndConnect(outside[i], "GET", null);
             check(last().headers.get("Authorization") == null, "Credentials leaked outside bridge scope");
+            check(last().headers.get("X-Device-Key") == null, "Device key leaked outside bridge scope");
         }
         if (bb) {
             Connector.requireAuth = true;

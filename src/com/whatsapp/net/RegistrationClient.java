@@ -36,8 +36,7 @@ public class RegistrationClient {
                 try {
                     AccountStore acc = AccountStore.getInstance();
                     String url = acc.getBaseUrl() + "/v2/code";
-                    conn = NetworkUtil.openHttp(url, Connector.READ_WRITE);
-                    conn.setRequestMethod(HttpConnection.POST);
+                    conn = NetworkUtil.openHttp(url, HttpConnection.POST);
                     conn.setRequestProperty("User-Agent", SocketConnectionManager.WA_USER_AGENT);
                     conn.setRequestProperty("Content-Type", "application/json");
 
@@ -91,8 +90,7 @@ public class RegistrationClient {
                 try {
                     AccountStore acc = AccountStore.getInstance();
                     String url = acc.getBaseUrl() + "/v2/register";
-                    conn = NetworkUtil.openHttp(url, Connector.READ_WRITE);
-                    conn.setRequestMethod(HttpConnection.POST);
+                    conn = NetworkUtil.openHttp(url, HttpConnection.POST);
                     conn.setRequestProperty("User-Agent", SocketConnectionManager.WA_USER_AGENT);
                     conn.setRequestProperty("Content-Type", "application/json");
 

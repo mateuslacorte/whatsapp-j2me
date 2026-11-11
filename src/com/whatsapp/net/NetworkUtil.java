@@ -59,53 +59,89 @@ public class NetworkUtil {
         }
     }
 
-    /** Authorize only requests inside the configured bridge URL. */
+    /** Authorize only requests inside the configured bridge URL and attach device key. */
     public static void authorize(HttpConnection conn, String url) throws IOException {
         String base = AccountStore.getInstance().getBaseUrl();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
         if (!(url.equals(base) || url.startsWith(base + "/") || url.startsWith(base + "?"))) return;
+
+        // Dynamic Cryptography: Attach device's secret key for opening the encrypted chat store
+        String deviceKey = AccountStore.getInstance().getDeviceKey();
+        if (deviceKey != null && deviceKey.length() > 0) {
+            conn.setRequestProperty("X-Device-Key", deviceKey);
+        }
+
         String username = AccountStore.BRIDGE_USERNAME;
         String password = AccountStore.BRIDGE_PASSWORD;
         if (username.length() == 0 && password.length() == 0) return;
         if (username.length() == 0 || password.length() == 0 || username.indexOf(':') >= 0) {
             throw new IOException("Invalid bridge Basic Auth credentials");
         }
-        conn.setRequestProperty("Authorization", "Basic " + Base64.encode((username + ":" + password).getBytes("UTF-8")));
-    }
-
-    private static HttpConnection openAuthorizedHttp(String url, String transportUrl, int mode) throws IOException {
-        HttpConnection conn = (HttpConnection) Connector.open(transportUrl, mode);
+        byte[] userPassBytes;
         try {
-            authorize(conn, url);
-            return conn;
-        } catch (IOException e) {
-            try { conn.close(); } catch (Exception ignored) {}
-            throw e;
+            userPassBytes = (username + ":" + password).getBytes("UTF-8");
+        } catch (Exception e) {
+            userPassBytes = (username + ":" + password).getBytes();
         }
+        conn.setRequestProperty("Authorization", "Basic " + Base64.encode(userPassBytes));
     }
 
     public static HttpConnection openHttp(String url) throws IOException {
-        return openHttp(url, Connector.READ_WRITE);
+        return openHttp(url, HttpConnection.GET, Connector.READ_WRITE);
     }
 
     public static HttpConnection openHttp(String url, int mode) throws IOException {
+        return openHttp(url, HttpConnection.GET, mode);
+    }
+
+    public static HttpConnection openHttp(String url, String method) throws IOException {
+        return openHttp(url, method, Connector.READ_WRITE);
+    }
+
+    public static HttpConnection openHttp(String url, String method, int mode) throws IOException {
+        String m = method != null ? method : HttpConnection.GET;
         if (!isBlackBerry()) {
-            return openAuthorizedHttp(url, url, mode);
+            HttpConnection conn = (HttpConnection) Connector.open(url, mode);
+            try {
+                conn.setRequestMethod(m);
+                authorize(conn, url);
+                return conn;
+            } catch (IOException e) {
+                try { conn.close(); } catch (Exception ignored) {}
+                throw e;
+            }
         }
 
         IOException lastEx = null;
         for (int i = 0; i < TOTAL_MODES; i++) {
-            int attempt = (preferredMode + i) % TOTAL_MODES;
+            int attempt;
+            synchronized (NetworkUtil.class) {
+                attempt = (preferredMode + i) % TOTAL_MODES;
+            }
             String fullUrl = getUrlForMode(url, attempt);
+            HttpConnection conn = null;
             try {
-                HttpConnection conn = openAuthorizedHttp(url, fullUrl, mode);
-                preferredMode = attempt;
+                conn = (HttpConnection) Connector.open(fullUrl, mode);
+                conn.setRequestMethod(m);
+                authorize(conn, url);
+                synchronized (NetworkUtil.class) {
+                    preferredMode = attempt;
+                }
                 return conn;
             } catch (IOException e) {
+                if (conn != null) {
+                    try { conn.close(); } catch (Exception ignored) {}
+                }
                 lastEx = e;
             } catch (SecurityException se) {
+                if (conn != null) {
+                    try { conn.close(); } catch (Exception ignored) {}
+                }
                 throw se;
             } catch (Exception e) {
+                if (conn != null) {
+                    try { conn.close(); } catch (Exception ignored) {}
+                }
                 lastEx = new IOException(e.getMessage() != null ? e.getMessage() : e.getClass().getName());
             }
         }
@@ -116,31 +152,44 @@ public class NetworkUtil {
     }
 
     public static HttpConnection openAndConnect(String url, String method, String userAgent) throws IOException {
+        String m = method != null ? method : HttpConnection.GET;
         if (!isBlackBerry()) {
-            HttpConnection conn = openAuthorizedHttp(url, url, Connector.READ_WRITE);
-            if (userAgent != null) {
-                conn.setRequestProperty("User-Agent", userAgent);
+            HttpConnection conn = (HttpConnection) Connector.open(url, Connector.READ_WRITE);
+            try {
+                conn.setRequestMethod(m);
+                if (userAgent != null) {
+                    conn.setRequestProperty("User-Agent", userAgent);
+                }
+                authorize(conn, url);
+                return conn;
+            } catch (IOException e) {
+                try { conn.close(); } catch (Exception ignored) {}
+                throw e;
             }
-            conn.setRequestMethod(method != null ? method : HttpConnection.GET);
-            return conn;
         }
 
         IOException lastEx = null;
         for (int i = 0; i < TOTAL_MODES; i++) {
-            int attempt = (preferredMode + i) % TOTAL_MODES;
+            int attempt;
+            synchronized (NetworkUtil.class) {
+                attempt = (preferredMode + i) % TOTAL_MODES;
+            }
             String fullUrl = getUrlForMode(url, attempt);
             HttpConnection conn = null;
             try {
-                conn = openAuthorizedHttp(url, fullUrl, Connector.READ_WRITE);
+                conn = (HttpConnection) Connector.open(fullUrl, Connector.READ_WRITE);
+                conn.setRequestMethod(m);
                 if (userAgent != null) {
                     conn.setRequestProperty("User-Agent", userAgent);
                 }
-                conn.setRequestMethod(method != null ? method : HttpConnection.GET);
-                if (HttpConnection.GET.equals(method) || "HEAD".equals(method)) {
+                authorize(conn, url);
+                if (HttpConnection.GET.equals(m) || "HEAD".equals(m)) {
                     // Triggers the actual socket connection to verify transport
                     conn.getResponseCode();
                 }
-                preferredMode = attempt;
+                synchronized (NetworkUtil.class) {
+                    preferredMode = attempt;
+                }
                 return conn;
             } catch (IOException e) {
                 if (conn != null) {

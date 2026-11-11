@@ -110,7 +110,7 @@ MIDlet-1: WhatsApp, /WhatsApp.png, com.whatsapp.WhatsAppMIDlet
 MIDlet-Icon: /WhatsApp.png
 MIDlet-Name: WhatsApp
 MIDlet-Vendor: lacorte.dev
-MIDlet-Version: 2.26.50
+MIDlet-Version: 2.26.57
 MicroEdition-Configuration: CLDC-1.1
 MicroEdition-Profile: MIDP-2.0
 
@@ -131,7 +131,7 @@ MIDlet-Jar-Size: $JAR_SIZE
 MIDlet-Jar-URL: WhatsApp.jar
 MIDlet-Name: WhatsApp
 MIDlet-Vendor: lacorte.dev
-MIDlet-Version: 2.26.50
+MIDlet-Version: 2.26.57
 MicroEdition-Configuration: CLDC-1.1
 MicroEdition-Profile: MIDP-2.0
 EOF

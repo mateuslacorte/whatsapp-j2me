@@ -113,7 +113,7 @@ echo === Creating MIDlet manifest ===
     echo MIDlet-Icon: /WhatsApp.png
     echo MIDlet-Name: WhatsApp
     echo MIDlet-Vendor: lacorte.dev
-    echo MIDlet-Version: 2.26.50
+    echo MIDlet-Version: 2.26.57
     echo MicroEdition-Configuration: CLDC-1.1
     echo MicroEdition-Profile: MIDP-2.0
     echo.
@@ -140,7 +140,7 @@ for %%A in (bin\WhatsApp.jar) do set "JAR_SIZE=%%~zA"
     echo MIDlet-Jar-URL: WhatsApp.jar
     echo MIDlet-Name: WhatsApp
     echo MIDlet-Vendor: lacorte.dev
-    echo MIDlet-Version: 2.26.50
+    echo MIDlet-Version: 2.26.57
     echo MicroEdition-Configuration: CLDC-1.1
     echo MicroEdition-Profile: MIDP-2.0
 ) > bin\WhatsApp.jad

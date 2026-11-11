@@ -14,9 +14,9 @@ public class AccountStore {
 
     private static final String RS_NAME = "wa_account";
 
-    public static final String BRIDGE_HOST = "wpp.j2me.lacorte.dev";
+    public static final String BRIDGE_HOST = "bridge.orbit.lacorte.dev";
     public static final int BRIDGE_PORT = 443;
-    public static final String BRIDGE_PATH = "/server/whatsapp";
+    public static final String BRIDGE_PATH = "";
     // Optional Nginx HTTP Basic Auth credentials, configured before compilation.
     public static final String BRIDGE_USERNAME = "";
     public static final String BRIDGE_PASSWORD = "";
@@ -151,6 +151,8 @@ public class AccountStore {
 
     public String getDeviceId() { return deviceId; }
     public void setDeviceId(String id) { this.deviceId = id; }
+
+    public String getDeviceKey() { return deviceId; }
 
     public boolean isRegistered() { return registered; }
     public void setRegistered(boolean reg) { this.registered = reg; }

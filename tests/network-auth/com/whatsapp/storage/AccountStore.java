@@ -7,5 +7,6 @@ public class AccountStore {
     public static String base = "https://bridge.example.com/server/whatsapp";
     private static final AccountStore instance = new AccountStore();
     public static AccountStore getInstance() { return instance; }
+    public String getDeviceKey() { return "test-device-key"; }
     public String getBaseUrl() { return base; }
 }

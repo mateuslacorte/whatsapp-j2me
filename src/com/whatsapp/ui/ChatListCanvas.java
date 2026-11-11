@@ -27,6 +27,7 @@ public class ChatListCanvas extends Canvas implements CommandListener {
     private Command openChatCmd;
     private Command refreshCmd;
     private Command newChatCmd;
+    private Command settingsCmd;
     private Command exitCmd;
 
     public ChatListCanvas(ScreenController controller) {
@@ -35,11 +36,13 @@ public class ChatListCanvas extends Canvas implements CommandListener {
         openChatCmd = new Command(Text.get("Abrir Chat"), Command.ITEM, 1);
         refreshCmd = new Command(Text.get("Atualizar"), Command.SCREEN, 2);
         newChatCmd = new Command(Text.get("Novo Chat"), Command.SCREEN, 3);
-        exitCmd = new Command(Text.get("Sair"), Command.EXIT, 4);
+        settingsCmd = new Command(Text.get("Configurações"), Command.SCREEN, 4);
+        exitCmd = new Command(Text.get("Sair"), Command.EXIT, 5);
 
         addCommand(openChatCmd);
         addCommand(refreshCmd);
         addCommand(newChatCmd);
+        addCommand(settingsCmd);
         addCommand(exitCmd);
 
         setCommandListener(this);
@@ -58,6 +61,9 @@ public class ChatListCanvas extends Canvas implements CommandListener {
             public void run() {
                 try {
                     BaileysBridgeClient.getInstance().fetchChats();
+                    if (ChatStore.getInstance().getDirectoryContacts().isEmpty()) {
+                        BaileysBridgeClient.getInstance().fetchContacts(null);
+                    }
                 } catch (Exception ignored) {
                 } finally {
                     isLoading = false;
@@ -156,7 +162,7 @@ public class ChatListCanvas extends Canvas implements CommandListener {
             g.setFont(Theme.FONT_CHAT_MSG);
             g.setColor(Theme.COLOR_TEXT_MUTED);
             String snippet = c.getStatusText();
-            if (snippet == null || snippet.length() == 0) snippet = c.getJid().getUser();
+            if (snippet == null) snippet = "";
             int maxSnippetW = width - textX - (unread > 0 ? 45 : 15);
             if (Theme.FONT_CHAT_MSG.stringWidth(snippet) > maxSnippetW) {
                 while (snippet.length() > 3 && Theme.FONT_CHAT_MSG.stringWidth(snippet + "...") > maxSnippetW) {
@@ -256,41 +262,11 @@ public class ChatListCanvas extends Canvas implements CommandListener {
         } else if (c == refreshCmd) {
             loadChatsFromServer();
         } else if (c == newChatCmd) {
-            showNewChatDialog();
+            controller.showContacts();
+        } else if (c == settingsCmd) {
+            controller.showSettings();
         } else if (c == exitCmd) {
             controller.exitApp();
         }
-    }
-
-    private void showNewChatDialog() {
-        final Form form = new Form(Text.get("Novo Chat WhatsApp"));
-        final TextField phoneField = new TextField(Text.get("Numero com DDD (ex: 5511999998888):"), "", 25, TextField.PHONENUMBER);
-        final TextField nameField = new TextField(Text.get("Nome do Contato:"), "", 30, TextField.ANY);
-        form.append(phoneField);
-        form.append(nameField);
-
-        Command okCmd = new Command(Text.get("Criar Chat"), Command.OK, 1);
-        Command cancelCmd = new Command(Text.get("Cancelar"), Command.CANCEL, 2);
-        form.addCommand(okCmd);
-        form.addCommand(cancelCmd);
-
-        form.setCommandListener(new CommandListener() {
-            public void commandAction(Command cmd, Displayable disp) {
-                if (cmd.getCommandType() == Command.OK) {
-                    String phone = phoneField.getString().trim();
-                    String name = nameField.getString().trim();
-                    if (phone.length() > 0) {
-                        if (name.length() == 0) name = phone;
-                        Contact c = new Contact(Jid.of(phone + "@s.whatsapp.net"), name, "");
-                        ChatStore.getInstance().addContact(c);
-                        refresh();
-                        controller.showConversation(c);
-                        return;
-                    }
-                }
-                controller.showChatList();
-            }
-        });
-        controller.setDisplayable(form);
     }
 }
